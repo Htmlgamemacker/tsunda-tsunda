@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>積んだ積んだ</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700&display=swap');
+*{box-sizing:border-box}body{margin:0;padding:0;overflow:hidden;background-color:#333;font-family:'M PLUS Rounded 1c',sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;display:flex;flex-direction:column;height:100vh;width:100vw}
+#game-view{flex:1;position:relative;width:100%;overflow:hidden;display:flex;justify-content:center;background:linear-gradient(135deg,#ff9a9e 0%,#fecfef 100%);transition:background .5s}
+#game-view.fever-mode{background:linear-gradient(135deg,#33001b 0%,#ff0084 100%)}
+canvas{display:block;box-shadow:0 0 20px rgba(0,0,0,.2);background-color:transparent}
+#controls-view{height:120px;width:100%;background:#f0f0f0;display:flex;justify-content:space-between;align-items:center;padding:10px 30px;box-shadow:0 -5px 15px rgba(0,0,0,.1);z-index:100;position:relative;border-top:2px solid #fff}
+.ui-layer{position:absolute;top:0;left:50%;transform:translateX(-50%);width:100%;height:100%;pointer-events:none;max-width:500px;display:flex;flex-direction:column;justify-content:space-between}
+.header{padding:15px;display:flex;flex-direction:column;gap:5px;z-index:10}
+.top-row{display:flex;justify-content:space-between;align-items:center;width:100%}
+.score-box,.time-box{background:rgba(255,255,255,.9);padding:5px 15px;border-radius:20px;font-size:22px;font-weight:bold}
+.score-box{color:#ff6b6b;border:2px solid #ff6b6b}.time-box{color:#333;border:2px solid #333}
+.coin-box{background:rgba(255,255,255,.9);color:#e6ac00;padding:2px 10px;border-radius:15px;border:2px solid #e6ac00;font-size:16px;font-weight:bold;display:flex;align-items:center;width:fit-content}
+.bar-container{width:100%;height:10px;background:rgba(0,0,0,.2);border-radius:5px;overflow:hidden;margin-top:5px;position:relative}
+.fever-bar{width:0%;height:100%;background:linear-gradient(90deg,#ffd700,#ffaa00);transition:width .2s}
+.fever-text{position:absolute;top:-20px;left:50%;transform:translateX(-50%);color:#fff;font-size:12px;text-shadow:1px 1px 0 #000;display:none}
+.fever-active .fever-text{display:block}.fever-active .fever-bar{width:100%!important;animation:pulse-bar .5s infinite alternate}
+@keyframes pulse-bar{from{opacity:.8}to{opacity:1}}
+.combo-timer-bar{width:100%;height:100%;background:linear-gradient(90deg,#9370db,#ff69b4);transition:width .1s linear}
+.combo-timer-text{position:absolute;top:-20px;left:50%;transform:translateX(-50%);color:#fff;font-size:12px;text-shadow:1px 1px 0 #000;font-weight:bold}
+.combo-box{position:absolute;top:90px;right:20px;text-align:right;color:#ffaa00;font-size:20px;font-weight:bold;text-shadow:2px 2px 0 #fff;opacity:0;transition:opacity .2s}.combo-count{font-size:40px;color:#ff4500}
+.skill-btn-container{display:flex;align-items:center;justify-content:center;width:100px}
+.skill-btn-container.left{justify-content:flex-start}.skill-btn-container.right{justify-content:flex-end}
+.skill-button{width:90px;height:90px;border-radius:50%;background:#ccc;border:4px solid #fff;box-shadow:0 5px 10px rgba(0,0,0,.2);display:flex;justify-content:center;align-items:center;font-size:13px;color:#555;position:relative;overflow:hidden;cursor:pointer;transition:transform .1s}
+.skill-button:active{transform:scale(.95)}.skill-fill{position:absolute;bottom:0;left:0;width:100%;height:0%;background:linear-gradient(0deg,#ff9a9e,#fad0c4);transition:height .3s;z-index:1}
+.skill-icon{z-index:2;width:100%;height:100%;display:flex;justify-content:center;align-items:center;text-align:center;line-height:1.1;font-weight:bold;color:#333;text-shadow:1px 1px 0 rgba(255,255,255,.8);white-space:pre-wrap;padding:2px}
+.skill-ready{border-color:#ffd700;box-shadow:0 0 20px #ffd700;animation:glow 1s infinite alternate}
+.skill-button.sub{width:70px;height:70px;font-size:10px;display:none}.skill-button.sub.visible{display:flex}.skill-button.sub .skill-fill{background:linear-gradient(0deg,#a1c4fd,#c2e9fb)}
+@keyframes glow{from{box-shadow:0 0 10px #ffd700}to{box-shadow:0 0 30px #ffaa00}}
+#start-screen,#game-over-screen{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.85);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:200;pointer-events:auto;backdrop-filter:blur(5px)}
+.hidden{display:none!important}
+h1{color:#fff;font-size:32px;margin-bottom:10px;text-align:center;text-shadow:3px 3px 0 #ff6b6b}
+.char-select-container{width:90%;max-height:50vh;overflow-y:auto;background:rgba(255,255,255,.1);border-radius:10px;padding:10px}
+.char-select{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.char-card{background:#fff;border-radius:8px;padding:5px;text-align:center;cursor:pointer;border:3px solid transparent;display:flex;flex-direction:column;align-items:center}
+.char-card.selected{border-color:#ff6b6b;background:#fff0f5}
+.char-face{width:35px;height:35px;border-radius:50%;margin-bottom:3px;border:1px solid #ddd}
+.char-name{font-size:9px;color:#333;font-weight:bold;line-height:1.1}
+button.start-btn{background:#ff6b6b;color:#fff;border:none;padding:12px 40px;font-size:20px;border-radius:50px;cursor:pointer;box-shadow:0 5px 0 #d64545;margin-top:15px}
+button.start-btn:active{transform:translateY(5px);box-shadow:none}
+#skill-overlay{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);display:flex;justify-content:center;align-items:center;color:#fff;font-size:40px;font-weight:bold;z-index:150;opacity:0;pointer-events:none;transition:opacity .3s}
+#skill-overlay.active{opacity:1}
+#selected-char-info{color:#fff;font-size:13px;margin:10px 0;min-height:40px;text-align:center;padding:0 20px}
+#tap-counter{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:80px;color:yellow;font-weight:bold;text-shadow:0 0 10px #000;pointer-events:none;display:none;z-index:120}
+</style>
+</head>
+<body>
+    <div id="game-view">
+        <canvas id="world"></canvas>
+        <div class="ui-layer">
+            <div class="header">
+                <div class="top-row">
+                    <div class="stats-left"><div class="score-box"><span id="score-display">0</span></div><div class="coin-box"><span class="coin-icon">🪙</span><span id="coin-display">0</span></div></div>
+                    <div class="time-box"><span id="time-display">60</span></div>
+                </div>
+                <div class="bar-container" id="fever-container"><div class="fever-text">FEVER!! x3 Score</div><div class="fever-bar" id="fever-bar"></div></div>
+                <div class="bar-container" id="combo-timer-container" style="display:none;"><div class="combo-timer-text">COMBO SKILL</div><div class="combo-timer-bar" id="combo-timer-bar"></div></div>
+            </div>
+            <div class="combo-box" id="combo-display"><div class="combo-count" id="combo-count">0</div>COMBO</div>
+            <div id="tap-counter">5</div>
+        </div>
+        <div id="skill-overlay">SKILL ACTIVATED!</div>
+        <div id="start-screen">
+            <h1>積んだ積んだ</h1>
+            <p style="color:#fff;font-size:12px;">キャラを選んでね</p>
+            <div class="char-select-container"><div class="char-select" id="char-list"></div></div>
+            <div id="selected-char-info"></div>
+            <button class="start-btn" onclick="startGame()">スタート</button>
+        </div>
+        <div id="game-over-screen" class="hidden">
+            <h1>TIME UP!</h1>
+            <div class="final-score">Score: <span id="final-score-display">0</span></div>
+            <div class="final-score" style="font-size:24px;margin-top:10px;">Coins: <span id="final-coin-display">0</span></div>
+            <button class="start-btn" onclick="resetGame()">もう一度</button>
+        </div>
+    </div>
+    <div id="controls-view">
+        <div class="skill-btn-container left"><div class="skill-button sub" id="sub-skill-btn" onclick="activateSkill(2)"><div class="skill-fill" id="sub-skill-fill"></div><div class="skill-icon" id="sub-skill-icon">SUB</div></div></div>
+        <div class="skill-btn-container right"><div class="skill-button" id="skill-btn" onclick="activateSkill(1)"><div class="skill-fill" id="skill-fill"></div><div class="skill-icon" id="skill-icon">SKILL</div></div></div>
+    </div>
+
+    <script>
+        const { Engine, Render, Runner, Bodies, Composite, Events, World, Query, Vector, Body } = Matter;
+        const TSUM_RADIUS = 33, WALL_THICKNESS = 100, GAME_DURATION = 60, INITIAL_SPAWN_COUNT = 40;
+        
+        const CHARACTERS = [
+            { id:'rey_bb8', name:'レイ＆BB-8', desc:'【ペア】レイ：斜め消去(10)\nBB-8：繋がりやすくなる(22)\n合体：レイのスキルが3回進化！', color:'#f5f5dc', faceColor:'#ffe0bd', isPair:true, skillCost:10, subSkillCost:22, type:'rey_bb8', pair1:{id:'rey_pair',color:'#8b4513',faceColor:'#ffe0bd'}, pair2:{id:'bb8_pair',color:'#d3d3d3',faceColor:'#ffa500'} },
+            { id:'sora_roxas', name:'ソラ＆ロクサス', desc:'【ペア】ソラ：斜め消去(14)\nロクサス：周りも消す(22)\n合体：高得点＆周りを消す！', color:'#ff4500', faceColor:'#ffe0bd', isPair:true, skillCost:14, subSkillCost:22, type:'sora_roxas', pair1:{id:'sora_pair',color:'#87ceeb',faceColor:'#ffe0bd'}, pair2:{id:'roxas_pair',color:'#f0e68c',faceColor:'#ffe0bd'} },
+            { id:'elsa_salamander', name:'エルサ＆サラマンダー', desc:'【ペア】エルサ：周りを凍らせる(13)\nサラマンダー：紫に変化＆誘爆(13)\n合体：降ってくるサラマンダーが紫に！', color:'#87ceeb', faceColor:'#ffe0bd', isPair:true, skillCost:13, subSkillCost:13, type:'elsa_salamander', pair1:{id:'elsa_pair',color:'#e0ffff',faceColor:'#ffe0bd'}, pair2:{id:'salamander_pair',color:'#4169e1',faceColor:'#87ceeb'} },
+            { id:'chrono_mickey', name:'クロノ・ミッキー', desc:'6秒間時間減少半減＆コンボ数+1！', color:'#888', faceColor:'#fff', skillCost:14, type:'chrono' },
+            { id:'colorful_mickey', name:'カラフルミッキー＆フレンズ', desc:'【コンボスキル】効果時間11秒\n1回目：中央消去\n2回目：斜めライン消去\n3回目以降：クロスライン消去', color:'#9370db', faceColor:'#ffe0bd', skillCost:36, type:'colorful_combo', comboSkillCost:10, comboTypes:['purple_mickey','pink_minnie','cyan_donald','green_goofy'] },
+            { id:'lilia', name:'リリア', desc:'消した数をチャージして、最後に画面消去！', color:'#ff69b4', faceColor:'#fff0f5', skillCost:15, type:'lilia' },
+            { id:'master_yoda', name:'マスター・ヨーダ', desc:'指の近くを自動で繋ぐ！チェーン数で強力消去！', color:'#90ee90', faceColor:'#f0fff0', skillCost:20, type:'yoda' },
+            { id:'jamil', name:'ジャミル', desc:'少しの間3種類になるよ！他のツムと繋がる＆周りも消すよ！', color:'#6d1818', faceColor:'#c5957d', skillCost:18, type:'jamil' },
+            { id:'namine', name:'ナミネ', desc:'ナミネとソラが離れてても繋がるよ！周りも消すよ！', color:'#fffacd', faceColor:'#fff', skillCost:18, type:'namine' },
+            { id:'lightyear', name:'C.ライトイヤー', desc:'5回タップした周りを大量に消すよ！', color:'#88cc00', faceColor:'#ffe0bd', skillCost:20, type:'lightyear' },
+            { id:'gaston', name:'ガストン', desc:'横消去後、ガストンしか降らなくなるよ！', color:'#8b0000', faceColor:'#ffe0bd', skillCost:20, type:'gaston' },
+            { id:'snow_elsa', name:'雪の女王エルサ', desc:'繋げた周りを凍らせるよ！タップで砕こう！', color:'#e0ffff', faceColor:'#ffe0bd', skillCost:22, type:'snowElsa' },
+            { id:'mickey', name:'ミッキー', desc:'画面中央のツムを消去', color:'#000', faceColor:'#ffe0bd', skillCost:14, type:'centerClear' },
+            { id:'cinderella', name:'シンデレラ', desc:'違うツム同士を繋げられるよ', color:'#fff', faceColor:'#ffe0bd', skillCost:20, type:'connectAny' },
+            { id:'marie', name:'マレフィセント', desc:'つなげたツムと一緒に周りも消すよ(8秒)', color:'#000', faceColor:'#c8e6c9', skillCost:18, type:'explosiveChain' },
+            { id:'pooh', name:'プー', desc:'少しの間時間が止まるよ', color:'#ffd700', faceColor:'#ffe0bd', skillCost:13, type:'stopTime' },
+            { id:'elsa', name:'エルサ', desc:'下からツムを凍らせるよ(タップで消去)', color:'#b0e0e6', faceColor:'#ffe0bd', skillCost:13, type:'freeze' },
+            { id:'alice', name:'アリス', desc:'画面中央に特大アリスが出るよ', color:'#ffd700', faceColor:'#ffe0bd', skillCost:15, type:'hugeTsum' },
+            { id:'sulley', name:'サリー', desc:'大きなサリーが発生するよ', color:'#40e0d0', faceColor:'#40e0d0', skillCost:19, type:'bigTsum' },
+            { id:'marie_cat', name:'マリー', desc:'ボムを発生させるよ', color:'#fff', faceColor:'#fff', skillCost:13, type:'spawnBomb' },
+            { id:'donald', name:'ドナルド', desc:'少しの間タップだけで消せるよ', color:'#fff', faceColor:'#fff', skillCost:12, type:'oneTap' },
+            { id:'woody', name:'ウッディ', desc:'画面中央のツムを消去(広範囲)', color:'#8b4513', faceColor:'#ffe0bd', skillCost:15, type:'centerClearWide' },
+            { id:'mike', name:'マイク', desc:'縦ライン状にツムを消去', color:'#32cd32', faceColor:'#32cd32', skillCost:15, type:'verticalClear' },
+            { id:'ariel', name:'アリエル', desc:'サークル状にツムを消去', color:'#ff4500', faceColor:'#ffe0bd', skillCost:14, type:'circleClear' },
+            { id:'eeyore', name:'イーヨー', desc:'ランダムでイーヨーが増えるよ', color:'#da70d6', faceColor:'#ffc0cb', skillCost:12, type:'addMyTsum' },
+            { id:'minnie', name:'ミニー', desc:'ランダムでミッキー(高得点)が発生', color:'#000', faceColor:'#ffe0bd', skillCost:12, type:'changeToMickey' },
+            { id:'youngoyster', name:'ヤングオイスター', desc:'下にヤングオイスターが増えるよ', color:'#db7093', faceColor:'#ffe0bd', skillCost:20, type:'bottomChange' },
+            { id:'piglet', name:'ピグレット', desc:'プレイ時間が増えるよ', color:'#ff69b4', faceColor:'#ffc0cb', skillCost:13, type:'addTime' },
+            { id:'spawnDwarfs', name:'白雪姫', desc:'小人が出るよ(タップで消える)', color:'#000', faceColor:'#ffe0bd', skillCost:15, type:'spawnDwarfs' }
+        ];
+
+        const TSUM_TYPES_POOL = [
+            { id:'bear', color:'#8d6e63', faceColor:'#d7ccc8' }, { id:'rabbit', color:'#f48fb1', faceColor:'#fce4ec' },
+            { id:'duck', color:'#fff176', faceColor:'#fff9c4' }, { id:'pig', color:'#81c784', faceColor:'#c8e6c9' },
+            { id:'mouse', color:'#64b5f6', faceColor:'#bbdefb' }, { id:'cat', color:'#9575cd', faceColor:'#d1c4e9' },
+            { id:'dog', color:'#a1887f', faceColor:'#d7ccc8' }
+        ];
+
+        let engine, runner, canvas, ctx;
+        let width, height;
+        let imageCache = {};
+        let gameState = {
+            isPlaying: false, score: 0, coins: 0, timeLeft: GAME_DURATION, playerChar: null,
+            skillGauge: 0, skillGauge2: 0, isSkillActive: false, skillTimer: null, isTimeStopped: false,
+            feverGauge: 0, isFever: false, feverTime: 0, combo: 0, lastComboTime: 0, canConnectAny: false,
+            lightyearTaps: 0, lastTapTime: 0, isGastonActive: false, isSnowQueenActive: false, isNamineActive: false,
+            isJamilActive: false, jamilChainExtraType: null, isChronoMickeyActive: false, isLiliaActive: false, liliaBurstCount: 0,
+            isYodaActive: false, isSoraRoxasCombined: false, isRoxasSkillActive: false, isElsaSalamanderCombined: false,
+            isElsaSkillActive: false, elsaSkillTimer: 0, isBB8SkillActive: false, bb8SkillTimer: 0, reySkillCount: 0, activeTsumTypes: []
+        };
+        let timerInterval, selectedBodies = [], isDragging = false, lastPos = {x:0, y:0}, particles = [];
+
+        window.onload = () => { initPhysics(); initUI(); initInput(); window.addEventListener('resize', handleResize); };
+
+        function initPhysics() {
+            canvas = document.getElementById('world'); ctx = canvas.getContext('2d'); setCanvasSize();
+            engine = Engine.create({ positionIterations: 6, velocityIterations: 4 });
+            engine.world.gravity.y = 1.8;
+            Events.on(engine, 'afterUpdate', renderLoop);
+            preRenderAssets();
+        }
+
+        function preRenderAssets() {
+            const pairParts = [
+                {id:'sora_pair', color:'#87ceeb', faceColor:'#ffe0bd'}, {id:'roxas_pair', color:'#f0e68c', faceColor:'#ffe0bd'},
+                {id:'elsa_pair', color:'#e0ffff', faceColor:'#ffe0bd'}, {id:'salamander_pair', color:'#4169e1', faceColor:'#87ceeb'},
+                {id:'salamander_purple', color:'#8a2be2', faceColor:'#dda0dd'}, {id:'rey_pair', color:'#8b4513', faceColor:'#ffe0bd'},
+                {id:'bb8_pair', color:'#d3d3d3', faceColor:'#ffa500'}
+            ];
+            const colorfulParts = [
+                {id:'purple_mickey',color:'#9370db',faceColor:'#ffe0bd'},
+                {id:'pink_minnie',color:'#ff69b4',faceColor:'#ffe0bd'},
+                {id:'cyan_donald',color:'#00ced1',faceColor:'#ffe0bd'},
+                {id:'green_goofy',color:'#32cd32',faceColor:'#ffe0bd'}
+            ];
+            const allTypes = [...CHARACTERS, ...TSUM_TYPES_POOL, {id:'sora', color:'#87ceeb', faceColor:'#ffe0bd'}, ...pairParts, ...colorfulParts];
+            allTypes.forEach(t => imageCache[t.id] = createTsumCanvas(t));
+            imageCache['bomb_normal'] = createBombCanvas('normal'); imageCache['bomb_time'] = createBombCanvas('time');
+        }
+
+        function createTsumCanvas(type) {
+            const c = document.createElement('canvas'), size = TSUM_RADIUS*2+8;
+            c.width = c.height = size;
+            const cx = c.getContext('2d'), r = TSUM_RADIUS;
+            cx.translate(size/2, size/2);
+            cx.beginPath(); cx.arc(0,0,r,0,2*Math.PI); cx.fillStyle=type.color; cx.fill(); cx.strokeStyle="rgba(0,0,0,0.1)"; cx.lineWidth=2; cx.stroke();
+            cx.beginPath(); cx.ellipse(0,5,r*0.7,r*0.6,0,0,2*Math.PI); cx.fillStyle=type.faceColor; cx.fill();
+            cx.fillStyle="#333"; cx.beginPath(); cx.arc(-8,0,3,0,2*Math.PI); cx.arc(8,0,3,0,2*Math.PI); cx.fill();
+            cx.beginPath();
+            if(type.id==='duck'){ cx.fillStyle="#ff9800"; cx.ellipse(0,5,4,2,0,0,2*Math.PI); } else { cx.fillStyle="#333"; cx.ellipse(0,4,3,2,0,0,2*Math.PI); }
+            cx.fill(); return c;
+        }
+
+        function createBombCanvas(type) {
+            const c = document.createElement('canvas'), r = TSUM_RADIUS*1.5, size = r*2+10;
+            c.width = c.height = size;
+            const cx = c.getContext('2d');
+            cx.translate(size/2, size/2);
+            let gs = "rgba(255,255,255,0.9)", gm="rgba(200,200,255,0.5)", ge="rgba(100,100,255,0.8)";
+            if(type==='time'){ gs="rgba(255,230,230,0.9)"; gm="rgba(255,180,200,0.5)"; ge="rgba(255,100,150,0.8)"; }
+            const g = cx.createRadialGradient(0,0,r*0.2,0,0,r); g.addColorStop(0,gs); g.addColorStop(0.5,gm); g.addColorStop(1,ge);
+            cx.beginPath(); cx.arc(0,0,r,0,2*Math.PI); cx.fillStyle=g; cx.fill();
+            cx.fillStyle="#333"; cx.font="24px Arial"; cx.textAlign="center"; cx.textBaseline="middle"; cx.fillText(type==='time'?"🕑":"💣",0,0);
+            return c;
+        }
+
+        function setCanvasSize() { width = Math.min(window.innerWidth, 500); height = document.getElementById('game-view').clientHeight; canvas.width = width; canvas.height = height; }
+        function handleResize() { setCanvasSize(); }
+
+        function initUI() {
+            const list = document.getElementById('char-list');
+            CHARACTERS.forEach((char, i) => {
+                const div = document.createElement('div'); div.className = 'char-card' + (i===0?' selected':'');
+                if(char.isPair) div.innerHTML = `<div style="display:flex;justify-content:center;gap:2px;"><div class="char-face" style="background:${char.pair1.color};width:17px;height:35px;border-radius:17px 0 0 17px;margin:0;"></div><div class="char-face" style="background:${char.pair2.color};width:17px;height:35px;border-radius:0 17px 17px 0;margin:0;"></div></div><div class="char-name">${char.name}</div>`;
+                else div.innerHTML = `<div class="char-face" style="background:${char.color};border:2px solid ${char.faceColor}"></div><div class="char-name">${char.name}</div>`;
+                div.onclick = () => selectChar(i, div); list.appendChild(div);
+            });
+            selectChar(0, list.children[0]);
+        }
+
+        function selectChar(i, el) {
+            gameState.playerChar = CHARACTERS[i];
+            document.querySelectorAll('.char-card').forEach(e => e.classList.remove('selected'));
+            el.classList.add('selected');
+            document.getElementById('selected-char-info').innerText = gameState.playerChar.desc;
+            const b1 = document.getElementById('skill-btn'), i1 = document.getElementById('skill-icon');
+            const b2 = document.getElementById('sub-skill-btn'), i2 = document.getElementById('sub-skill-icon');
+            
+            if(gameState.playerChar.isPair){
+                b2.classList.add('visible');
+                b1.style.backgroundColor = gameState.playerChar.pair1.color; b1.style.color = '#fff';
+                b2.style.backgroundColor = gameState.playerChar.pair2.color; b2.style.color = '#333';
+                if(gameState.playerChar.id==='sora_roxas'){ i1.innerText="Sora\n(14)"; i2.innerText="Roxas\n(22)"; }
+                else if(gameState.playerChar.id==='elsa_salamander'){ i1.innerText="Elsa\n(13)"; i2.innerText="Sala\n(13)"; b1.style.color='#333'; b2.style.color='#fff'; }
+                else if(gameState.playerChar.id==='rey_bb8'){ i1.innerText="Rey\n(10)"; i2.innerText="BB8\n(22)"; }
+            } else {
+                b2.classList.remove('visible');
+                b1.style.backgroundColor = gameState.playerChar.color;
+                b1.style.color = (['#000','#8b0000'].includes(gameState.playerChar.color))?'#fff':'#333';
+                if(gameState.playerChar.id==='colorful_mickey') {
+                    i1.innerText = "Colorful\nSkill";
+                } else {
+                    i1.innerText = gameState.playerChar.name + "\nSkill";
+                }
+            }
+        }
+
+        function createWalls() {
+            const gy = height + WALL_THICKNESS/2;
+            Composite.add(engine.world, [
+                Bodies.rectangle(width/2, gy, width, WALL_THICKNESS, {isStatic:true, render:{visible:false}}),
+                Bodies.rectangle(0-WALL_THICKNESS/2, height/2, WALL_THICKNESS, height*2, {isStatic:true, render:{visible:false}}),
+                Bodies.rectangle(width+WALL_THICKNESS/2, height/2, WALL_THICKNESS, height*2, {isStatic:true, render:{visible:false}})
+            ]);
+        }
+
+        function createTsum(x, y, typeOv=null, isBomb=false, isBig=false, bType='normal', isHuge=false) {
+            let ops = { restitution:0.4, friction:0.1, frictionAir:0.02, label:isBomb?'bomb':'tsum' };
+            let r = TSUM_RADIUS; if(isBomb)r*=1.5; if(isBig)r*=2; if(isHuge)r*=3;
+            const b = Bodies.circle(x, y, r, ops);
+            if(isBomb) { b.isBomb=true; b.bombType=bType; }
+            else {
+                let t;
+                if(typeOv) t=typeOv;
+                else if(gameState.playerChar.id==='colorful_mickey') {
+                    // カラフルミッキー&フレンズは常に4色のカラフルツムが降ってくる
+                    const comboTypes = [
+                        {id:'purple_mickey',color:'#9370db',faceColor:'#ffe0bd'},
+                        {id:'pink_minnie',color:'#ff69b4',faceColor:'#ffe0bd'},
+                        {id:'cyan_donald',color:'#00ced1',faceColor:'#ffe0bd'},
+                        {id:'green_goofy',color:'#32cd32',faceColor:'#ffe0bd'}
+                    ];
+                    t = comboTypes[Math.floor(Math.random()*comboTypes.length)];
+                    // 常にマイツム判定
+                    b.isMyTsum=true;
+                }
+                else if(gameState.isColorfulComboActive) {
+                    // 他のキャラがコンボスキル中（念のため）
+                    const comboTypes = [
+                        {id:'purple_mickey',color:'#9370db',faceColor:'#ffe0bd'},
+                        {id:'pink_minnie',color:'#ff69b4',faceColor:'#ffe0bd'},
+                        {id:'cyan_donald',color:'#00ced1',faceColor:'#ffe0bd'},
+                        {id:'green_goofy',color:'#32cd32',faceColor:'#ffe0bd'}
+                    ];
+                    t = comboTypes[Math.floor(Math.random()*comboTypes.length)];
+                    b.isMyTsum=true;
+                }
+                else if(gameState.isGastonActive) { t=gameState.playerChar; b.isMyTsum=true; }
+                else if(gameState.isNamineActive) {
+                    const rnd = Math.random();
+                    if(rnd<0.45) t={id:'sora',color:'#87ceeb',faceColor:'#ffe0bd'};
+                    else if(rnd<0.9) { t=CHARACTERS.find(c=>c.id==='namine'); b.isMyTsum=true; }
+                    else t=gameState.activeTsumTypes[Math.floor(Math.random()*gameState.activeTsumTypes.length)];
+                }
+                else if(gameState.isElsaSalamanderCombined) {
+                    t = (Math.random()<0.4) ? {id:'salamander_purple',color:'#8a2be2',faceColor:'#dda0dd'} : gameState.activeTsumTypes[Math.floor(Math.random()*gameState.activeTsumTypes.length)];
+                    if(t.id==='salamander_purple') { b.isPurple=true; b.isMyTsum=true; b.pairType=2; }
+                }
+                else if(gameState.isJamilActive) {
+                    const rds = [gameState.activeTsumTypes[0], gameState.activeTsumTypes[1], gameState.activeTsumTypes[2]];
+                    t = rds[Math.floor(Math.random()*rds.length)];
+                    if(t.id===gameState.playerChar.id) b.isMyTsum=true;
+                }
+                else {
+                    t=gameState.activeTsumTypes[Math.floor(Math.random()*gameState.activeTsumTypes.length)];
+                    if(gameState.playerChar.isPair){
+                        if(t.id===gameState.playerChar.pair1.id){ b.isMyTsum=true; b.pairType=1; }
+                        else if(t.id===gameState.playerChar.pair2.id){ b.isMyTsum=true; b.pairType=2; }
+                    } else if(t.id===gameState.playerChar.id) b.isMyTsum=true;
+                }
+                b.tsumType=t; b.isBig=isBig; b.isHuge=isHuge;
+                if(t.id==='salamander_purple') { b.isPurple=true; b.isMyTsum=true; b.pairType=2; }
+            }
+            return b;
+        }
+
+        function spawnTsums(n) {
+            for(let i=0;i<n;i++) Composite.add(engine.world, createTsum(Math.random()*(width-40)+20, -Math.random()*500-50));
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden'); document.getElementById('game-over-screen').classList.add('hidden');
+            Object.assign(gameState, {
+                isPlaying:true, score:0, coins:0, timeLeft:GAME_DURATION, skillGauge:0, skillGauge2:0,
+                feverGauge:0, isFever:false, feverTime:0, combo:0, lastComboTime:0, canConnectAny:false,
+                lightyearTaps:0, lastTapTime:0, isGastonActive:false, isSnowQueenActive:false, isNamineActive:false,
+                isRoxasSkillActive:false, isSoraRoxasCombined:false, isElsaSkillActive:false, isElsaSalamanderCombined:false,
+                isBB8SkillActive:false, bb8SkillTimer:0, reySkillCount:0, isJamilActive:false, jamilChainExtraType:null,
+                isChronoMickeyActive:false, isLiliaActive:false, liliaBurstCount:0, isYodaActive:false, elsaSkillTimer:0,
+                isColorfulComboActive:false, colorfulComboTimer:0, colorfulComboCount:0
+            });
+            document.getElementById('tap-counter').style.display='none';
+            
+            let deck=[], pool=[...TSUM_TYPES_POOL].sort(()=>Math.random()-0.5);
+            if(gameState.playerChar.isPair) deck.push(gameState.playerChar.pair1, gameState.playerChar.pair2, pool[0], pool[1]);
+            else deck.push(gameState.playerChar, pool[0], pool[1], pool[2]);
+            gameState.activeTsumTypes = deck;
+
+            engine.timing.timeScale=1;
+            updateScoreUI(); updateTimeUI(); updateCoinUI(); updateGaugeUI();
+            World.clear(engine.world); Engine.clear(engine); createWalls();
+            runner = Runner.create(); Runner.run(runner, engine);
+            spawnTsums(INITIAL_SPAWN_COUNT);
+            if(timerInterval) clearInterval(timerInterval); timerInterval = setInterval(gameTick, 100);
+        }
+
+        function gameTick() {
+            if(!gameState.isPlaying) return;
+            if(gameState.isChronoMickeyActive) { if(gameState.chronoMickeyTimer>0) gameState.chronoMickeyTimer-=0.1, gameState.timeLeft=Math.max(0,gameState.timeLeft-0.05); else gameState.isChronoMickeyActive=false; }
+            else if(!gameState.isTimeStopped) gameState.timeLeft=Math.max(0,gameState.timeLeft-0.1);
+
+            if(gameState.isFever) {
+                gameState.feverTime-=0.1; document.getElementById('fever-bar').style.width=(gameState.feverTime/10*100)+"%";
+                if(gameState.feverTime<=0) endFever();
+            }
+            if(gameState.isElsaSkillActive) { if(gameState.elsaSkillTimer>0) gameState.elsaSkillTimer-=0.1; else { gameState.isElsaSkillActive=false; gameState.isElsaSalamanderCombined=false; document.getElementById('game-view').style.boxShadow="none"; } }
+            if(gameState.isLiliaActive) { if(gameState.liliaTimer>0) gameState.liliaTimer-=0.1; else { gameState.isLiliaActive=false; const bs=Composite.allBodies(engine.world).filter(b=>!b.isStatic), t=bs.slice(0, Math.min(bs.length, Math.floor(gameState.liliaBurstCount/1.5))); createExplosion(width/2,height/2,20,'#ff69b4'); processClear(t, true, false); gameState.liliaBurstCount=0; document.getElementById('game-view').style.filter="none"; } }
+            if(gameState.isYodaActive) { if(gameState.yodaTimer>0) gameState.yodaTimer-=0.1; else { gameState.isYodaActive=false; document.getElementById('game-view').style.boxShadow="none"; } }
+            if(gameState.isJamilActive) { if(gameState.jamilTimer>0) gameState.jamilTimer-=0.1; else { gameState.isJamilActive=false; gameState.isSkillActive=false; document.getElementById('game-view').style.filter="none"; } }
+            if(gameState.isBB8SkillActive) { if(gameState.bb8SkillTimer>0) gameState.bb8SkillTimer-=0.1; else { gameState.isBB8SkillActive=false; gameState.reySkillCount=0; document.getElementById('game-view').style.boxShadow="none"; } }
+            if(gameState.isRoxasSkillActive) { if(gameState.roxasTimer>0) gameState.roxasTimer-=0.1; else if(!gameState.isSoraRoxasCombined) { gameState.isRoxasSkillActive=false; document.getElementById('game-view').style.boxShadow="none"; } }
+            if(gameState.isColorfulComboActive) { 
+                if(gameState.colorfulComboTimer>0) {
+                    gameState.colorfulComboTimer-=0.1;
+                    // タイマーバーを更新
+                    const percentage = (gameState.colorfulComboTimer / 11) * 100;
+                    document.getElementById('combo-timer-bar').style.width = percentage + '%';
+                } else { 
+                    gameState.isColorfulComboActive=false; 
+                    gameState.colorfulComboCount=0; 
+                    gameState.canConnectAny=false;
+                    // スキルゲージをリセット
+                    gameState.skillGauge=0;
+                    updateGaugeUI();
+                    document.getElementById('game-view').style.boxShadow="none";
+                    // タイマーバーを非表示
+                    document.getElementById('combo-timer-container').style.display='none';
+                } 
+            }
+
+            if(gameState.combo>0 && !gameState.isFever && Date.now()-gameState.lastComboTime>3000) { gameState.combo=0; updateComboUI(); }
+            if(Composite.allBodies(engine.world).filter(b=>b.label==='tsum'||b.label==='bomb').length < INITIAL_SPAWN_COUNT) spawnTsums(1);
+            if(gameState.timeLeft<=0) endGame(); else if(Math.floor(gameState.timeLeft)!==parseInt(document.getElementById('time-display').innerText)) updateTimeUI();
+        }
+
+        function endGame() { gameState.isPlaying=false; clearInterval(timerInterval); Runner.stop(runner); document.getElementById('final-score-display').innerText=Math.floor(gameState.score); document.getElementById('final-coin-display').innerText=gameState.coins; document.getElementById('game-over-screen').classList.remove('hidden'); }
+        function resetGame() { startGame(); }
+        
+        function startFever() { gameState.isFever=true; gameState.feverTime=10; gameState.timeLeft+=5; document.getElementById('game-view').classList.add('fever-mode'); document.getElementById('fever-container').classList.add('fever-active'); updateTimeUI(); }
+        function endFever() { gameState.isFever=false; gameState.feverGauge=0; document.getElementById('fever-bar').style.width="0%"; document.getElementById('game-view').classList.remove('fever-mode'); document.getElementById('fever-container').classList.remove('fever-active'); }
+
+        const SKILL_ACTIONS = {
+            mickey: () => burst(b => isInsideRect(b, 0.2, 0.3, 0.8, 0.7)),
+            woody: () => burst(b => isInsideRect(b, 0.1, 0.2, 0.9, 0.8)),
+            mike: () => burst(b => b.position.x > width*0.3 && b.position.x < width*0.7),
+            ariel: () => burst(b => Vector.magnitude(Vector.sub(b.position, {x:width/2,y:height/2})) < 200),
+            gaston: () => { burst(b => b.position.y > height*0.1 && b.position.y < height*0.7); gameState.isGastonActive=true; setFilter("sepia(50%) hue-rotate(-50deg)", 6000); },
+            lightyear: () => { gameState.isSkillActive=true; gameState.lightyearTaps=5; showTapCounter(5); },
+            donald: () => { gameState.isSkillActive=true; setTimeout(()=>gameState.isSkillActive=false, 5000); },
+            marie: () => { gameState.isSkillActive=true; setFilter("invert(10%)", 8000); },
+            pooh: () => { gameState.isTimeStopped=true; engine.timing.timeScale=0.1; document.body.style.filter="grayscale(50%)"; setTimeout(()=>{gameState.isTimeStopped=false;engine.timing.timeScale=1;document.body.style.filter="none"}, 5000); },
+            elsa: () => { getBodies(b=>b.position.y>height*0.5).forEach(b=>{b.isFrozen=true;Body.setStatic(b,true)}); },
+            snow_elsa: () => { gameState.isSnowQueenActive=true; setBoxShadow("inset 0 0 100px #e0ffff", 5000); },
+            cinderella: () => { gameState.canConnectAny=true; setBoxShadow("inset 0 0 50px gold", 5000); },
+            alice: () => Composite.add(engine.world, createTsum(width/2,100,gameState.playerChar,false,false,'normal',true)),
+            sulley: () => { for(let i=0;i<3;i++) Composite.add(engine.world, createTsum(width/2+(Math.random()-.5)*100,50,gameState.playerChar,false,true)); },
+            marie_cat: () => { for(let i=0;i<3;i++) Composite.add(engine.world, createTsum(width/2+(Math.random()-.5)*150,50,null,true)); },
+            minnie: () => transform(12, 'minnie', {id:'mickey',color:'#000',faceColor:'#fff'}, true),
+            eeyore: () => transform(10, 'eeyore', gameState.playerChar, false),
+            youngoyster: () => { getBodies(b=>b.position.y>height*0.6).forEach(b=>{b.tsumType=gameState.playerChar;b.isMyTsum=true;b.isHighScore=true;createExplosion(b.position.x,b.position.y,3,gameState.playerChar.color)}); },
+            piglet: () => { gameState.timeLeft+=4; updateTimeUI(); },
+            spawnDwarfs: () => { transform(7, null, null, false); getBodies(b=>b.isDwarf).forEach(b=>{b.isDwarf=true;b.render.fillStyle='#ff0000'}); }, // simplified logic
+            namine: () => { gameState.isSkillActive=true; gameState.isNamineActive=true; transform(15, 'namine', {id:'sora',color:'#87ceeb',faceColor:'#ffe0bd'}, true); setTimeout(()=>{gameState.isSkillActive=false;gameState.isNamineActive=false},5000); },
+            chrono_mickey: () => { gameState.isChronoMickeyActive=true; gameState.chronoMickeyTimer=6; },
+            lilia: () => { gameState.isLiliaActive=true; gameState.liliaTimer=6; gameState.liliaBurstCount=0; document.getElementById('game-view').style.filter="contrast(120%) brightness(110%)"; },
+            yoda: () => { gameState.isYodaActive=true; gameState.yodaTimer=5; document.getElementById('game-view').style.boxShadow="inset 0 0 50px #90ee90"; },
+            jamil: () => { gameState.isSkillActive=true; gameState.isJamilActive=true; gameState.jamilTimer=6; const k=[gameState.activeTsumTypes[0],gameState.activeTsumTypes[1],gameState.activeTsumTypes[2]], r=gameState.activeTsumTypes[3]; getBodies(b=>b.tsumType.id===r.id).forEach(b=>{b.tsumType=k[Math.floor(Math.random()*3)];createExplosion(b.position.x,b.position.y,3,'#fff')}); document.getElementById('game-view').style.filter="sepia(50%)"; }
+        };
+
+        function getBodies(fn) { return Composite.allBodies(engine.world).filter(b => !b.isStatic && !b.isBomb && (fn ? fn(b) : true)); }
+        function burst(fn) { const t=getBodies(fn); processClear(t, true, false); }
+        function transform(n, excludeId, typeData, isScore) {
+            const t = getBodies(b => excludeId ? b.tsumType.id !== excludeId : true);
+            for(let i=0; i<n && t.length>0; i++) {
+                const idx = Math.floor(Math.random()*t.length), b = t.splice(idx,1)[0];
+                if(typeData) b.tsumType = typeData;
+                if(isScore) b.isHighScore = true;
+                createExplosion(b.position.x, b.position.y, 3, '#fff');
+            }
+        }
+        function isInsideRect(b, x1, y1, x2, y2) { return b.position.x>width*x1 && b.position.x<width*x2 && b.position.y>height*y1 && b.position.y<height*y2; }
+        function setFilter(f, t) { document.getElementById('game-view').style.filter=f; setTimeout(()=>{document.getElementById('game-view').style.filter='none'},t); }
+        function setBoxShadow(s, t) { document.getElementById('game-view').style.boxShadow=s; setTimeout(()=>{document.getElementById('game-view').style.boxShadow='none'},t); }
+        function showTapCounter(n) { const e=document.getElementById('tap-counter'); e.innerText=n; e.style.display='block'; }
+
+        function activateSkill(idx=1) {
+            if(!gameState.isPlaying) return;
+            // Pair Tsums
+            if(gameState.playerChar.id==='sora_roxas') {
+                if(idx===1) { if(gameState.skillGauge<100)return; gameState.skillGauge=0; burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.2); if(gameState.isRoxasSkillActive){gameState.isSoraRoxasCombined=true;gameState.isRoxasSkillActive=false;setFilter("invert(10%) sepia(20%)",10000);setTimeout(()=>{gameState.isSoraRoxasCombined=false},10000);} }
+                else { if(gameState.skillGauge2<100)return; gameState.skillGauge2=0; gameState.isRoxasSkillActive=true; gameState.roxasTimer=6; document.getElementById('game-view').style.boxShadow="inset 0 0 50px gold"; }
+            } else if(gameState.playerChar.id==='elsa_salamander') {
+                if(idx===1) { if(gameState.skillGauge<100)return; gameState.skillGauge=0; gameState.isElsaSkillActive=true; gameState.elsaSkillTimer=6; document.getElementById('game-view').style.boxShadow="inset 0 0 50px #e0ffff"; if(gameState.isElsaSalamanderCombined) gameState.elsaSkillTimer=8; }
+                else { if(gameState.skillGauge2<100)return; gameState.skillGauge2=0; Composite.allBodies(engine.world).forEach(b=>{if(b.tsumType&&b.tsumType.id==='salamander_pair'){b.tsumType={id:'salamander_purple',color:'#8a2be2',faceColor:'#dda0dd'};b.isPurple=true;createExplosion(b.position.x,b.position.y,3,'#8a2be2')}}); if(gameState.isElsaSkillActive){gameState.isElsaSalamanderCombined=true;gameState.elsaSkillTimer=8;} }
+            } else if(gameState.playerChar.id==='rey_bb8') {
+                if(idx===2) { if(gameState.skillGauge2<100)return; gameState.skillGauge2=0; gameState.isBB8SkillActive=true; gameState.bb8SkillTimer=10; document.getElementById('game-view').style.boxShadow="inset 0 0 50px orange"; }
+                else { if(gameState.skillGauge<100)return; gameState.skillGauge=0; 
+                    if(gameState.isBB8SkillActive) { gameState.reySkillCount++; 
+                        if(gameState.reySkillCount===1) burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.2);
+                        else if(gameState.reySkillCount===2) burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.2 || Math.abs(b.position.x/width-(1-b.position.y/height))<0.2);
+                        else { burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.4); gameState.isBB8SkillActive=false; gameState.reySkillCount=0; gameState.bb8SkillTimer=0; document.getElementById('game-view').style.boxShadow="none"; }
+                    } else burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.2);
+                }
+            } else {
+                // Normal
+                if(gameState.skillGauge<100)return; gameState.skillGauge=0;
+                
+                // カラフルミッキー&フレンズのスキル処理
+                if(gameState.playerChar.id==='colorful_mickey') {
+                    if(!gameState.isColorfulComboActive) {
+                        // 初回スキル発動：コンボモード開始
+                        gameState.isColorfulComboActive=true;
+                        gameState.colorfulComboTimer=11;
+                        gameState.colorfulComboCount=0;
+                        // カラフルミッキーは同じ色のみ繋がる（canConnectAnyは使わない）
+                        gameState.canConnectAny=false;
+                        document.getElementById('game-view').style.boxShadow="inset 0 0 50px #9370db";
+                        
+                        // コンボタイマーバーを表示
+                        document.getElementById('combo-timer-container').style.display='block';
+                        document.getElementById('combo-timer-bar').style.width='100%';
+                        
+                        // 既存のツムをすべてマイツムにする
+                        Composite.allBodies(engine.world).forEach(b => {
+                            if(b.tsumType && !b.isBomb) {
+                                b.isMyTsum = true;
+                                createExplosion(b.position.x, b.position.y, 2, b.tsumType.color);
+                            }
+                        });
+                        
+                        const overlay = document.getElementById('skill-overlay'); 
+                        overlay.innerText="COMBO SKILL START!";
+                        overlay.classList.add('active'); 
+                        setTimeout(()=>overlay.classList.remove('active'),1000);
+                    } else {
+                        // コンボスキル中のスキル発動
+                        gameState.colorfulComboCount++;
+                        const overlay = document.getElementById('skill-overlay'); 
+                        overlay.classList.add('active'); 
+                        setTimeout(()=>overlay.classList.remove('active'),1000);
+                        
+                        if(gameState.colorfulComboCount===1) {
+                            // 1回目：中央消去
+                            overlay.innerText="COMBO 1!";
+                            burst(b => Vector.magnitude(Vector.sub(b.position, {x:width/2,y:height/2})) < 180);
+                        } else if(gameState.colorfulComboCount===2) {
+                            // 2回目：斜めライン消去
+                            overlay.innerText="COMBO 2!";
+                            burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.3);
+                        } else {
+                            // 3回目以降：クロスライン消去
+                            overlay.innerText="COMBO "+gameState.colorfulComboCount+"!";
+                            burst(b=>Math.abs(b.position.x/width - b.position.y/height)<0.4 || Math.abs(b.position.x/width-(1-b.position.y/height))<0.4);
+                        }
+                    }
+                } else {
+                    const act = SKILL_ACTIONS[gameState.playerChar.type] || SKILL_ACTIONS[gameState.playerChar.id];
+                    if(act) {
+                        const overlay = document.getElementById('skill-overlay'); overlay.classList.add('active'); setTimeout(()=>overlay.classList.remove('active'),1000);
+                        act();
+                    }
+                }
+            }
+            updateGaugeUI();
+        }
+
+        // Input & Physics
+        function initInput() { if(!canvas)return; canvas.addEventListener('mousedown',hS); canvas.addEventListener('mousemove',hM); window.addEventListener('mouseup',hE); canvas.addEventListener('touchstart',e=>hS(e.touches[0]),{passive:false}); canvas.addEventListener('touchmove',e=>{e.preventDefault();hM(e.touches[0])},{passive:false}); window.addEventListener('touchend',hE); }
+        function getBodyAt(x,y) { let min=TSUM_RADIUS*1.5, nr=null; Composite.allBodies(engine.world).forEach(b=>{ if(b.isSensor||(b.isStatic&&!b.isFrozen))return; let hr=b.isBomb?min*1.2:(b.isHuge?TSUM_RADIUS*3.2:(b.isBig?TSUM_RADIUS*2.2:min)); if(Vector.magnitude(Vector.sub(b.position,{x,y}))<hr) nr=b; }); return nr; }
+        
+        function hS(e) {
+            if(!gameState.isPlaying)return;
+            const r=canvas.getBoundingClientRect(), x=(e.clientX-r.left)*(width/r.width), y=(e.clientY-r.top)*(height/r.height);
+            if(gameState.isSkillActive && gameState.playerChar.id==='lightyear' && gameState.lightyearTaps>0) {
+                if(Date.now()-gameState.lastTapTime<250)return; gameState.lastTapTime=Date.now();
+                gameState.lightyearTaps--; document.getElementById('tap-counter').innerText=gameState.lightyearTaps;
+                createExplosion(x,y,10,'#88cc00'); burst(b=>Vector.magnitude(Vector.sub(b.position,{x,y}))<140);
+                if(gameState.lightyearTaps<=0) { gameState.isSkillActive=false; document.getElementById('tap-counter').style.display='none'; } return;
+            }
+            const hit=getBodyAt(x,y); if(!hit)return;
+            if(hit.isFrozen) { const f=Composite.allBodies(engine.world).filter(b=>b.isFrozen); processClear(f,true,false); return; }
+            if(hit.isDwarf) { processClear([hit],true,false); createExplosion(hit.position.x,hit.position.y,5,'#fff'); return; }
+            if(gameState.isSkillActive && gameState.playerChar.id==='donald' && !hit.isBomb) { processClear([hit],true,false); createExplosion(hit.position.x,hit.position.y,5,hit.tsumType.color); return; }
+            if(hit.isBomb) activateBomb(hit);
+            else { isDragging=true; selectedBodies=[hit]; lastPos={x,y}; playSound('connect'); gameState.jamilChainExtraType=null; }
+        }
+
+        function hM(e) {
+            if(!gameState.isPlaying||!isDragging)return;
+            const r=canvas.getBoundingClientRect(), x=(e.clientX-r.left)*(width/r.width), y=(e.clientY-r.top)*(height/r.height); lastPos={x,y};
+            if(gameState.isYodaActive) {
+                const hit=getBodyAt(x,y); if(hit&&!hit.isStatic&&!hit.isFrozen&&!selectedBodies.includes(hit)) {
+                    if(selectedBodies.length===0 || Vector.magnitude(Vector.sub(hit.position,selectedBodies[selectedBodies.length-1].position))<TSUM_RADIUS*4) {
+                        selectedBodies.push(hit); playSound('connect'); createExplosion(hit.position.x,hit.position.y,2,'#90ee90');
+                    }
+                } return;
+            }
+            if(selectedBodies.length>0) {
+                const hit=getBodyAt(x,y), last=selectedBodies[selectedBodies.length-1];
+                if(hit && hit!==last && !hit.isFrozen && !hit.isStatic) {
+                    const dist=Vector.magnitude(Vector.sub(hit.position,last.position));
+                    let th=(hit.circleRadius+last.circleRadius)*1.8, con=false;
+                    if(gameState.isBB8SkillActive) th*=1.5;
+                    // カラフルミッキーのコンボモード中は少し遠くでも繋がる
+                    if(gameState.isColorfulComboActive && gameState.playerChar.id==='colorful_mickey') th*=1.3;
+                    if(hit.tsumType && last.tsumType) {
+                        const t1=hit.tsumType.id, t2=last.tsumType.id;
+                        if(gameState.isNamineActive) { if((t1==='namine'||t1==='sora')&&(t2==='namine'||t2==='sora')) con=true; else if(dist<th&&t1===t2) con=true; }
+                        else if(gameState.isSoraRoxasCombined) { if((t1.includes('sora')||t1.includes('roxas'))&&(t2.includes('sora')||t2.includes('roxas'))) con=true; else if(dist<th&&t1===t2) con=true; }
+                        else if(hit.isPurple||last.isPurple) { if(hit.isPurple&&last.isPurple) con=true; else if(dist<th&&t1===t2) con=true; }
+                        else if(gameState.isJamilActive && dist<th) {
+                            const hJ=t1==='jamil', lJ=t2==='jamil';
+                            if(hJ||lJ) {
+                                if(hJ&&lJ) con=true; else { const o=hJ?t2:t1; if(gameState.jamilChainExtraType===null) { gameState.jamilChainExtraType=o; con=true; } else if(gameState.jamilChainExtraType===o) con=true; }
+                            } else if(t1===t2 && (gameState.jamilChainExtraType===null || gameState.jamilChainExtraType===t1)) { gameState.jamilChainExtraType=t1; con=true; }
+                        } else if(dist<th) {
+                            if(gameState.canConnectAny) con=true; else if(t1===t2) con=true; else if(gameState.playerChar.id==='minnie' && ((t1==='mickey'&&t2==='minnie')||(t1==='minnie'&&t2==='mickey'))) con=true;
+                        }
+                    }
+                    if(con) { if(selectedBodies.length>1 && hit===selectedBodies[selectedBodies.length-2]) { selectedBodies.pop(); playSound('pop'); } else if(!selectedBodies.includes(hit)) { selectedBodies.push(hit); playSound('connect'); } }
+                }
+            }
+        }
+
+        function hE() {
+            if(!gameState.isPlaying)return; isDragging=false;
+            if(selectedBodies.length>=3) {
+                if(gameState.isSnowQueenActive) freezeChain(selectedBodies); 
+                else if(gameState.isElsaSkillActive) freezeChainWithSurroundings(selectedBodies); 
+                else processClear(selectedBodies, true, true);
+            }
+            selectedBodies=[];
+        }
+
+        // Logic Helpers
+        function freezeChain(b) { const t=[...b]; t.forEach(x=>{x.isFrozen=true;Body.setStatic(x,true)}); }
+        function freezeChainWithSurroundings(b) { 
+            const all=Composite.allBodies(engine.world).filter(x=>!x.isStatic&&!x.isBomb), t=[...b];
+            b.forEach(target=>all.forEach(a=>{ if(!t.includes(a) && Vector.magnitude(Vector.sub(a.position,target.position))<TSUM_RADIUS*2.5) t.push(a); }));
+            t.forEach(x=>{x.isFrozen=true;Body.setStatic(x,true)});
+        }
+        function processClear(bodies, spawnBomb=true, isChain=true) {
+            // Expansions
+            if((gameState.isSkillActive&&(gameState.playerChar.id==='marie'||gameState.playerChar.id==='namine'||gameState.playerChar.id==='jamil')) || gameState.isRoxasSkillActive || gameState.isSoraRoxasCombined || bodies.some(b=>b.isPurple)) {
+                 const all=Composite.allBodies(engine.world).filter(b=>!b.isStatic), ex=[];
+                 const rad = bodies.some(b=>b.isPurple) ? 2.5 : 2.2;
+                 bodies.forEach(tg=>all.forEach(a=>{if(!bodies.includes(a)&&!ex.includes(a)&&Vector.magnitude(Vector.sub(a.position,tg.position))<TSUM_RADIUS*rad) ex.push(a)}));
+                 bodies=[...bodies,...ex];
+            }
+            const count=bodies.length; if(count===0)return;
+
+            if(count>=4) {
+                let g=0; if(count===4)g=1; else if(count===5)g=3; else if(count===6)g=5; else g=(count-6)*10+5;
+                gameState.coins+=g; updateCoinUI();
+            }
+
+            let ec=0; bodies.forEach(b=>{ if(b.isHuge)ec+=10; else if(b.isBig)ec+=5; else ec+=1; });
+            let sm=1; if(gameState.isSoraRoxasCombined) sm=1.5;
+            let bs=(ec*100 + (ec>3?Math.pow(ec-3,2)*50:0))*sm;
+
+            gameState.combo += (gameState.isChronoMickeyActive ? 2 : 1);
+            gameState.lastComboTime=Date.now(); updateComboUI();
+            if(gameState.isLiliaActive) gameState.liliaBurstCount+=count;
+            if(gameState.isFever) bs*=3; addScore(bs);
+
+            if(!gameState.isFever) { gameState.feverGauge=Math.min(100,gameState.feverGauge+count*2); if(gameState.feverGauge>=100) startFever(); document.getElementById('fever-bar').style.width=gameState.feverGauge+"%"; }
+            
+            // Skill Charge
+            if(gameState.playerChar.isPair) {
+                 let s=bodies.filter(b=>b.pairType===1).length, r=bodies.filter(b=>b.pairType===2).length;
+                 if(s>0&&gameState.skillGauge<100) gameState.skillGauge=Math.min(100,gameState.skillGauge+(s/gameState.playerChar.skillCost)*100);
+                 if(r>0&&gameState.skillGauge2<100) gameState.skillGauge2=Math.min(100,gameState.skillGauge2+(r/gameState.playerChar.subSkillCost)*100);
+                 updateGaugeUI();
+            } else {
+                 let n=bodies.filter(b=>b.isMyTsum || (gameState.playerChar.id==='minnie'&&b.tsumType&&b.tsumType.id==='mickey') || (gameState.playerChar.id==='namine'&&b.tsumType&&b.tsumType.id==='namine')).length;
+                 
+                 // カラフルミッキーの場合、4色すべてがスキル充電対象
+                 if(gameState.playerChar.id==='colorful_mickey') {
+                     n = bodies.filter(b=>b.tsumType&&['purple_mickey','pink_minnie','cyan_donald','green_goofy'].includes(b.tsumType.id)).length;
+                     // コンボモード中は、チェーンでのみスキルが溜まる（スキル消去では溜まらない）
+                     if(gameState.isColorfulComboActive) {
+                         if(!isChain) {
+                             n = 0;
+                         }
+                     }
+                 }
+                 
+                 if(n>0&&gameState.skillGauge<100) {
+                     let inc=(n/gameState.playerChar.skillCost)*100; 
+                     if(gameState.isSkillActive&&gameState.playerChar.id==='marie')inc*=2;
+                     // カラフルミッキー&フレンズのコンボスキル中は必要ツム数が10に
+                     if(gameState.isColorfulComboActive&&gameState.playerChar.id==='colorful_mickey') {
+                         inc=(n/gameState.playerChar.comboSkillCost)*100;
+                     }
+                     gameState.skillGauge=Math.min(100,gameState.skillGauge+inc); updateGaugeUI();
+                 }
+            }
+
+            if(spawnBomb && ec>=7) {
+                const l=bodies[bodies.length-1].position;
+                setTimeout(()=>{
+                    let bt='normal'; if((gameState.isSkillActive&&gameState.playerChar.id==='marie')||(ec>=8&&ec<=14)) bt='time';
+                    Composite.add(engine.world, createTsum(l.x,l.y,null,true,false,bt));
+                },100);
+            }
+            bodies.forEach(b=>{createExplosion(b.position.x,b.position.y,5,b.tsumType?b.tsumType.color:'#fff');World.remove(engine.world,b)});
+        }
+
+        function activateBomb(b) {
+             if(b.bombType==='time'){gameState.timeLeft+=2;updateTimeUI()}
+             const t=Composite.allBodies(engine.world).filter(x=>!x.isStatic&&x!==b&&!x.isBomb&&!x.isFrozen&&Vector.magnitude(Vector.sub(x.position,b.position))<180);
+             createExplosion(b.position.x,b.position.y,10,b.bombType==='time'?'#ff99cc':'#fff');
+             processClear(t,false,true); World.remove(engine.world,b);
+        }
+
+        function addScore(p){gameState.score+=Math.floor(p);updateScoreUI()}
+        function updateScoreUI(){document.getElementById('score-display').innerText=Math.floor(gameState.score)}
+        function updateCoinUI(){document.getElementById('coin-display').innerText=gameState.coins}
+        function updateTimeUI(){const t=Math.ceil(gameState.timeLeft);const el=document.getElementById('time-display');el.innerText=t;el.style.color=t<=10?'red':'#333'}
+        function updateComboUI(){const b=document.getElementById('combo-display');if(gameState.combo>1){document.getElementById('combo-count').innerText=gameState.combo;b.style.opacity=1;b.style.transform="scale(1.5)";setTimeout(()=>b.style.transform="scale(1)",100)}else b.style.opacity=0}
+        function updateGaugeUI(){
+            const f1=document.getElementById('skill-fill'),b1=document.getElementById('skill-btn');
+            f1.style.height=gameState.skillGauge+"%"; b1.classList.toggle('skill-ready',gameState.skillGauge>=100);
+            if(gameState.playerChar&&gameState.playerChar.isPair){
+                const f2=document.getElementById('sub-skill-fill'),b2=document.getElementById('sub-skill-btn');
+                f2.style.height=gameState.skillGauge2+"%"; b2.classList.toggle('skill-ready',gameState.skillGauge2>=100);
+            }
+        }
+        function renderLoop(){
+            ctx.clearRect(0,0,width,height);
+            Composite.allBodies(engine.world).forEach(b=>{
+                if(b.render.visible===false)return;
+                let s=1; if(selectedBodies.includes(b))s=1.2;
+                if(b.isBomb)drawBomb(b,s); else if(b.tsumType)drawTsum(b,s);
+            });
+            if(selectedBodies.length>0){
+                ctx.beginPath(); ctx.moveTo(selectedBodies[0].position.x,selectedBodies[0].position.y);
+                for(let i=1;i<selectedBodies.length;i++) ctx.lineTo(selectedBodies[i].position.x,selectedBodies[i].position.y);
+                if(isDragging) ctx.lineTo(lastPos.x,lastPos.y);
+                ctx.lineCap="round"; ctx.lineJoin="round"; ctx.lineWidth=10; ctx.strokeStyle="rgba(255,255,255,0.8)"; ctx.stroke();
+                let c=selectedBodies[0].tsumType.color;
+                if(gameState.canConnectAny)c="gold"; if(gameState.isNamineActive)c="#87ceeb"; if(gameState.isPairSkillActive)c="orange"; if(gameState.isJamilActive)c="#6d1818";
+                ctx.lineWidth=5; ctx.strokeStyle=c; ctx.stroke();
+            }
+            updateAndDrawParticles();
+        }
+        function drawTsum(b,s){
+            const {x,y}=b.position, r=b.circleRadius*s, a=b.angle;
+            ctx.translate(x,y); ctx.rotate(a);
+            const img=imageCache[b.tsumType.id]; if(img){const ds=r*2+10;ctx.drawImage(img,-ds/2,-ds/2,ds,ds)}
+            if(b.isFrozen){ctx.fillStyle="rgba(200,240,255,0.6)";ctx.beginPath();ctx.rect(-r,-r,r*2,r*2);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.stroke()}
+            if(b.isDwarf){ctx.fillStyle="green";ctx.beginPath();ctx.moveTo(-r,-r/2);ctx.lineTo(0,-r*1.5);ctx.lineTo(r,-r/2);ctx.fill()}
+            ctx.rotate(-a); ctx.translate(-x,-y);
+        }
+        function drawBomb(b,s){
+            const {x,y}=b.position, r=b.circleRadius*s;
+            ctx.translate(x,y);
+            const t=b.bombType==='time'?'bomb_time':'bomb_normal', img=imageCache[t];
+            if(img){const ds=r*2+10;ctx.drawImage(img,-ds/2,-ds/2,ds,ds)}
+            ctx.translate(-x,-y);
+        }
+        function createExplosion(x,y,n,c){for(let i=0;i<6;i++)particles.push({x,y,vx:(Math.random()-.5)*15,vy:(Math.random()-.5)*15,life:1,color:c||`hsl(${Math.random()*360},100%,70%)`})}
+        function updateAndDrawParticles(){
+            for(let i=particles.length-1;i>=0;i--){
+                let p=particles[i]; p.x+=p.vx; p.y+=p.vy; p.life-=0.1;
+                if(p.life<=0){particles.splice(i,1);continue}
+                ctx.globalAlpha=p.life; ctx.fillStyle=p.color; ctx.beginPath();
+                let r=Math.max(0,5*p.life); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.fill(); ctx.globalAlpha=1;
+            }
+        }
+        function playSound(){}
+    </script>
+</body>
+</html>
